@@ -8,7 +8,14 @@ const router = Router();
 
 const CONTEST_ID = process.env.CONTEST_ID;
 
+// Short-lived in-memory cache for active contest metadata to avoid repeated DB round-trips
+let cachedContest: { data: any; expiresAt: number } | null = null;
+
 async function getActiveContest() {
+  if (cachedContest && Date.now() < cachedContest.expiresAt) {
+    return cachedContest.data;
+  }
+
   let contestQuery = 'SELECT * FROM contests WHERE is_active = true ORDER BY created_at DESC LIMIT 1';
   const params: any[] = [];
 
@@ -18,7 +25,11 @@ async function getActiveContest() {
   }
 
   const { rows } = await query(contestQuery, params);
-  return rows[0] || null;
+  const contest = rows[0] || null;
+  if (contest) {
+    cachedContest = { data: contest, expiresAt: Date.now() + 30_000 };
+  }
+  return contest;
 }
 
 // GET /api/contest — get contest info + attempt status
@@ -193,16 +204,22 @@ router.post('/language', requireContestant, async (req: AuthRequest, res: Respon
       [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
     }
 
-    await Promise.all(
-      shuffled.map((q, idx) =>
-        query(
-          `INSERT INTO answers (attempt_id, question_id, code, status, assigned_order)
-           VALUES ($1, $2, $3, 'NOT_VISITED', $4)
-           ON CONFLICT (attempt_id, question_id) DO UPDATE SET assigned_order = EXCLUDED.assigned_order`,
-          [attempt_id, q.id, q.starter_code, idx + 1]
-        )
-      )
-    );
+    // Bulk-insert answer stubs for all questions in a single DB round-trip
+    if (shuffled.length > 0) {
+      const attemptIds = shuffled.map(() => attempt_id);
+      const questionIds = shuffled.map(q => q.id);
+      const starterCodes = shuffled.map(q => q.starter_code);
+      const orders = shuffled.map((_, idx) => idx + 1);
+
+      await query(
+        `INSERT INTO answers (attempt_id, question_id, code, status, assigned_order)
+         SELECT t.attempt_id, t.question_id, t.code, 'NOT_VISITED', t.assigned_order
+         FROM unnest($1::uuid[], $2::uuid[], $3::text[], $4::int[])
+         AS t(attempt_id, question_id, code, assigned_order)
+         ON CONFLICT (attempt_id, question_id) DO UPDATE SET assigned_order = EXCLUDED.assigned_order`,
+        [attemptIds, questionIds, starterCodes, orders]
+      );
+    }
 
     return res.json({
       message: 'Contest started',

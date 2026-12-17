@@ -15,29 +15,29 @@ const saveCodeHandler = async (req: AuthRequest, res: Response) => {
     if (!attempt_id) return res.status(400).json({ error: 'attempt_id required' });
     if (typeof code !== 'string') return res.status(400).json({ error: 'code must be a string' });
 
-    // Verify attempt ownership
-    const { rows: attemptRows } = await query(
-      'SELECT * FROM attempts WHERE id = $1 AND contestant_id = $2',
-      [String(attempt_id), req.contestantId]
+    // Verify attempt ownership + question membership in a single DB round-trip
+    const { rows } = await query(
+      `SELECT a.id AS attempt_id, a.status, a.expires_at, a.language,
+              q.id AS question_id
+       FROM attempts a
+       LEFT JOIN questions q
+         ON q.id = $3 AND q.contest_id = a.contest_id AND q.language = a.language
+       WHERE a.id = $1 AND a.contestant_id = $2`,
+      [String(attempt_id), req.contestantId, questionId]
     );
-    if (attemptRows.length === 0) return res.status(403).json({ error: 'Access denied' });
+    if (rows.length === 0) return res.status(403).json({ error: 'Access denied' });
 
-    const attempt = attemptRows[0];
+    const row = rows[0];
 
-    if (attempt.status !== 'IN_PROGRESS') {
+    if (row.status !== 'IN_PROGRESS') {
       return res.status(409).json({ error: 'Cannot save code — contest is not in progress' });
     }
 
-    if (isAttemptExpired(attempt)) {
+    if (isAttemptExpired(row)) {
       return res.status(403).json({ error: 'Contest has expired', expired: true });
     }
 
-    // Verify question belongs to this contest + language
-    const { rows: qRows } = await query(
-      'SELECT id FROM questions WHERE id = $1 AND contest_id = $2 AND language = $3',
-      [questionId, attempt.contest_id, attempt.language]
-    );
-    if (qRows.length === 0) {
+    if (!row.question_id) {
       return res.status(404).json({ error: 'Question not found or not authorized' });
     }
 
@@ -74,14 +74,19 @@ router.post('/:id/check', requireContestant, async (req: AuthRequest, res: Respo
       return res.status(400).json({ error: 'attempt_id and code required' });
     }
 
-    // Verify attempt ownership
-    const { rows: attemptRows } = await query(
-      'SELECT * FROM attempts WHERE id = $1 AND contestant_id = $2',
-      [String(attempt_id), req.contestantId]
+    // Verify attempt ownership + question membership in a single DB round-trip
+    const { rows } = await query(
+      `SELECT a.id AS attempt_id, a.status, a.expires_at, a.language,
+              q.id AS question_id
+       FROM attempts a
+       LEFT JOIN questions q
+         ON q.id = $3 AND q.contest_id = a.contest_id AND q.language = a.language
+       WHERE a.id = $1 AND a.contestant_id = $2`,
+      [String(attempt_id), req.contestantId, questionId]
     );
-    if (attemptRows.length === 0) return res.status(403).json({ error: 'Access denied' });
+    if (rows.length === 0) return res.status(403).json({ error: 'Access denied' });
 
-    const attempt = attemptRows[0];
+    const attempt = rows[0];
 
     if (attempt.status !== 'IN_PROGRESS') {
       return res.status(409).json({ error: 'Contest is not in progress' });
@@ -91,30 +96,22 @@ router.post('/:id/check', requireContestant, async (req: AuthRequest, res: Respo
       return res.status(403).json({ error: 'Contest has expired', expired: true });
     }
 
-    // Verify question belongs to this attempt's language
-    const { rows: qRows } = await query(
-      'SELECT id, language FROM questions WHERE id = $1 AND contest_id = $2 AND language = $3',
-      [questionId, attempt.contest_id, attempt.language]
-    );
-    if (qRows.length === 0) {
+    if (!attempt.question_id) {
       return res.status(404).json({ error: 'Question not found' });
     }
 
-    // Save code first
-    await query(
-      `INSERT INTO answers (attempt_id, question_id, code, status, last_saved_at)
-       VALUES ($1, $2, $3, 'CHECKED', NOW())
-       ON CONFLICT (attempt_id, question_id)
-       DO UPDATE SET code = EXCLUDED.code, status = 'CHECKED',
-                     last_saved_at = NOW(), last_checked_at = NOW(), updated_at = NOW()`,
-      [String(attempt_id), questionId, code]
-    );
-
-    // Get hidden test cases
-    const { rows: testCases } = await query(
-      'SELECT * FROM test_cases WHERE question_id = $1',
-      [questionId]
-    );
+    // Save code and fetch hidden test cases in parallel
+    const [, { rows: testCases }] = await Promise.all([
+      query(
+        `INSERT INTO answers (attempt_id, question_id, code, status, last_saved_at)
+         VALUES ($1, $2, $3, 'CHECKED', NOW())
+         ON CONFLICT (attempt_id, question_id)
+         DO UPDATE SET code = EXCLUDED.code, status = 'CHECKED',
+                       last_saved_at = NOW(), last_checked_at = NOW(), updated_at = NOW()`,
+        [String(attempt_id), questionId, code]
+      ),
+      query('SELECT input_data, expected_output, is_hidden FROM test_cases WHERE question_id = $1', [questionId]),
+    ]);
 
     // Evaluate code in sandbox
     let result;

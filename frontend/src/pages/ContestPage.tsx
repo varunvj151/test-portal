@@ -934,12 +934,10 @@ export default function ContestPage() {
       });
     }
 
-    // Save all codes before redirect
-    for (const q of questions) {
-      try {
-        await answerApi.saveCode(q.id, attemptId, codes[q.id] || '');
-      } catch {}
-    }
+    // Save all codes in parallel before redirect
+    await Promise.allSettled(
+      questions.map(q => answerApi.saveCode(q.id, attemptId, codes[q.id] || ''))
+    );
 
     setTimeout(() => {
       sessionStorage.removeItem('attempt_id');
@@ -955,17 +953,17 @@ export default function ContestPage() {
     if (isSubmitted.current || submitting) return;
     setSubmitting(true);
 
-    // Save only modified or checked codes first
-    for (const q of questions) {
-      const code = codes[q.id];
-      const isModified = code && code.trim() !== (q.starter_code || '').trim();
-      const isChecked = answerStatuses[q.id] === 'CHECKED';
-      if (isModified || isChecked) {
-        try {
-          await answerApi.saveCode(q.id, attemptId, code || '');
-        } catch {}
-      }
-    }
+    // Save only modified or checked codes in parallel first
+    await Promise.allSettled(
+      questions
+        .filter(q => {
+          const code = codes[q.id];
+          const isModified = Boolean(code && code.trim() !== (q.starter_code || '').trim());
+          const isChecked = answerStatuses[q.id] === 'CHECKED';
+          return isModified || isChecked;
+        })
+        .map(q => answerApi.saveCode(q.id, attemptId, codes[q.id] || ''))
+    );
 
     try {
       await contestApi.submit(attemptId);

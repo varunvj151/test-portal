@@ -1,6 +1,13 @@
 import axios from 'axios';
+import http from 'http';
+import https from 'https';
 import dotenv from 'dotenv';
 import path from 'path';
+
+const judgeHttp = axios.create({
+  httpAgent: new http.Agent({ keepAlive: true, maxSockets: 25 }),
+  httpsAgent: new https.Agent({ keepAlive: true, maxSockets: 25 }),
+});
 
 dotenv.config();
 dotenv.config({ path: path.resolve(process.cwd(), 'backend/.env') });
@@ -159,7 +166,7 @@ export async function submitCode(
   }
 
   try {
-    const response = await axios.post(
+    const response = await judgeHttp.post(
       `${JUDGE_URL}/submissions?base64_encoded=true&wait=true`,
       payload,
       {
@@ -182,7 +189,7 @@ export async function submitCode(
  */
 export async function checkStatus(token: string): Promise<JudgeExecutionResult> {
   try {
-    const response = await axios.get(
+    const response = await judgeHttp.get(
       `${JUDGE_URL}/submissions/${token}?base64_encoded=true`,
       {
         headers: getHeaders(),

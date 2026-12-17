@@ -83,35 +83,26 @@ router.post('/security-event', requireContestant, async (req: AuthRequest, res: 
       }
     }
 
-    // Record event
-    await query(
-      `INSERT INTO contest_events (attempt_id, event_type, metadata)
-       VALUES ($1, $2, $3)`,
-      [String(attempt_id), normalizedType, metadata ? JSON.stringify(metadata) : null]
-    );
-
+    // Record event + violation + increment counter in a single CTE round-trip
+    const metaJson = metadata ? JSON.stringify(metadata) : null;
     let newViolationCount = attempt.violation_count;
     let autoSubmitted = false;
 
-    // Increment violation count for serious events
     if (VIOLATION_TYPES.has(normalizedType)) {
-      await query(
-        `INSERT INTO violations (attempt_id, type, question_id, metadata)
-         VALUES ($1, $2, $3, $4)`,
-        [
-          String(attempt_id),
-          normalizedType,
-          question_id || null,
-          metadata ? JSON.stringify(metadata) : null,
-        ]
-      );
-
       const { rows: updated } = await query(
-        `UPDATE attempts
+        `WITH ev AS (
+           INSERT INTO contest_events (attempt_id, event_type, metadata)
+           VALUES ($1, $2, $4)
+         ),
+         viol AS (
+           INSERT INTO violations (attempt_id, type, question_id, metadata)
+           VALUES ($1, $2, $3, $4)
+         )
+         UPDATE attempts
          SET violation_count = violation_count + 1, updated_at = NOW()
          WHERE id = $1 AND status = 'IN_PROGRESS'
          RETURNING violation_count`,
-        [String(attempt_id)]
+        [String(attempt_id), normalizedType, question_id || null, metaJson]
       );
 
       newViolationCount = updated[0]?.violation_count || attempt.violation_count + 1;
@@ -126,6 +117,12 @@ router.post('/security-event', requireContestant, async (req: AuthRequest, res: 
           console.error('Auto-submit on violation error:', e);
         }
       }
+    } else {
+      await query(
+        `INSERT INTO contest_events (attempt_id, event_type, metadata)
+         VALUES ($1, $2, $3)`,
+        [String(attempt_id), normalizedType, metaJson]
+      );
     }
 
     return res.json({

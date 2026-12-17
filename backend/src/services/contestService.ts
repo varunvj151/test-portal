@@ -6,101 +6,118 @@ import { evaluateCode } from './judgeService';
  * Called on final submission or auto-submit.
  */
 export async function evaluateAttempt(attemptId: string): Promise<number> {
-  // Get attempt with language
-  const { rows: attemptRows } = await query(
-    'SELECT * FROM attempts WHERE id = $1',
-    [attemptId]
-  );
+  // Fetch attempt and all answers + question metadata in parallel
+  const [{ rows: attemptRows }, { rows: answers }] = await Promise.all([
+    query('SELECT id, language FROM attempts WHERE id = $1', [attemptId]),
+    query(
+      `SELECT a.id, a.question_id, a.code, a.status, q.starter_code, q.points as q_points
+       FROM answers a
+       JOIN questions q ON a.question_id = q.id
+       WHERE a.attempt_id = $1
+       ORDER BY q.question_number`,
+      [attemptId]
+    ),
+  ]);
+
   if (attemptRows.length === 0) throw new Error('Attempt not found');
+  const language = attemptRows[0].language;
 
-  const attempt = attemptRows[0];
-  const language = attempt.language;
-
-  // Get all answers for this attempt along with starter_code and points
-  const { rows: answers } = await query(
-    `SELECT a.*, q.id as qid, q.starter_code, q.points as q_points
-     FROM answers a
-     JOIN questions q ON a.question_id = q.id
-     WHERE a.attempt_id = $1
-     ORDER BY q.question_number`,
-    [attemptId]
-  );
-
-  let totalScore = 0;
+  const unansweredIds: string[] = [];
+  const toEvaluate: any[] = [];
 
   for (const answer of answers) {
     const isUnmodified = (answer.code || '').trim() === (answer.starter_code || '').trim();
     const isChecked = answer.status === 'CHECKED';
 
     if (!answer.code || answer.code.trim() === '' || answer.status === 'NOT_VISITED' || (isUnmodified && !isChecked)) {
-      // Question was untouched by contestant — 0 points
-      await query(
+      unansweredIds.push(answer.id);
+    } else {
+      toEvaluate.push(answer);
+    }
+  }
+
+  // Batch-update all unanswered questions in one DB round-trip
+  const unansweredPromise = unansweredIds.length > 0
+    ? query(
         `UPDATE answers
          SET status = 'SUBMITTED', points_earned = 0,
              evaluation_result = '{"status":"UNANSWERED","passedTests":0,"totalTests":0}'::jsonb,
              updated_at = NOW()
-         WHERE id = $1`,
-        [answer.id]
-      );
-      continue;
+         WHERE id = ANY($1::uuid[])`,
+        [unansweredIds]
+      )
+    : Promise.resolve();
+
+  // Fetch all test cases for all answered questions in one DB round-trip
+  const testCasesByQuestion = new Map<string, any[]>();
+  if (toEvaluate.length > 0) {
+    const qIds = toEvaluate.map(a => a.question_id);
+    const { rows: allTestCases } = await query(
+      'SELECT question_id, input_data, expected_output, is_hidden FROM test_cases WHERE question_id = ANY($1::uuid[])',
+      [qIds]
+    );
+    for (const tc of allTestCases) {
+      const list = testCasesByQuestion.get(tc.question_id) || [];
+      list.push(tc);
+      testCasesByQuestion.set(tc.question_id, list);
     }
-
-    // Get test cases (hidden only for scoring)
-    const { rows: testCases } = await query(
-      'SELECT * FROM test_cases WHERE question_id = $1',
-      [answer.question_id]
-    );
-
-    // Get question points
-    const { rows: qRows } = await query(
-      'SELECT points FROM questions WHERE id = $1',
-      [answer.question_id]
-    );
-    const maxPoints = qRows[0]?.points || 10;
-
-    let pointsEarned = 0;
-    let evalResult: any = {};
-
-    try {
-      const result = await evaluateCode(language, answer.code, testCases);
-      evalResult = {
-        status: result.status,
-        passedTests: result.passedTests,
-        totalTests: result.totalTests,
-        compilationError: result.compilationError,
-      };
-
-      if (result.status === 'ACCEPTED') {
-        pointsEarned = maxPoints;
-      } else if (result.passedTests > 0) {
-        // Partial credit proportional to passed tests
-        pointsEarned = Math.floor((result.passedTests / result.totalTests) * maxPoints);
-      }
-    } catch (err) {
-      console.error(`Evaluation failed for answer ${answer.id}:`, err);
-      evalResult = { status: 'FAILED', error: 'Evaluation error' };
-    }
-
-    totalScore += pointsEarned;
-
-    await query(
-      `UPDATE answers
-       SET status = 'SUBMITTED', points_earned = $1, evaluation_result = $2,
-           last_checked_at = NOW(), updated_at = NOW()
-       WHERE id = $3`,
-      [pointsEarned, JSON.stringify(evalResult), answer.id]
-    );
-
-    // Record evaluation run
-    await query(
-      `INSERT INTO evaluation_runs
-       (attempt_id, question_id, submitted_code, language, status, score, completed_at)
-       VALUES ($1, $2, $3, $4, $5, $6, NOW())`,
-      [attemptId, answer.question_id, answer.code, language,
-       evalResult.status || 'FAILED', pointsEarned]
-    );
   }
 
+  // Evaluate answered questions with bounded concurrency (up to 4 at once)
+  let totalScore = 0;
+  const CONCURRENCY = 4;
+  for (let i = 0; i < toEvaluate.length; i += CONCURRENCY) {
+    const batch = toEvaluate.slice(i, i + CONCURRENCY);
+    const batchScores = await Promise.all(
+      batch.map(async (answer) => {
+        const testCases = testCasesByQuestion.get(answer.question_id) || [];
+        const maxPoints = answer.q_points || 10;
+        let pointsEarned = 0;
+        let evalResult: any = {};
+
+        try {
+          const result = await evaluateCode(language, answer.code, testCases);
+          evalResult = {
+            status: result.status,
+            passedTests: result.passedTests,
+            totalTests: result.totalTests,
+            compilationError: result.compilationError,
+          };
+
+          if (result.status === 'ACCEPTED') {
+            pointsEarned = maxPoints;
+          } else if (result.passedTests > 0) {
+            pointsEarned = Math.floor((result.passedTests / result.totalTests) * maxPoints);
+          }
+        } catch (err) {
+          console.error(`Evaluation failed for answer ${answer.id}:`, err);
+          evalResult = { status: 'FAILED', error: 'Evaluation error' };
+        }
+
+        await Promise.all([
+          query(
+            `UPDATE answers
+             SET status = 'SUBMITTED', points_earned = $1, evaluation_result = $2,
+                 last_checked_at = NOW(), updated_at = NOW()
+             WHERE id = $3`,
+            [pointsEarned, JSON.stringify(evalResult), answer.id]
+          ),
+          query(
+            `INSERT INTO evaluation_runs
+             (attempt_id, question_id, submitted_code, language, status, score, completed_at)
+             VALUES ($1, $2, $3, $4, $5, $6, NOW())`,
+            [attemptId, answer.question_id, answer.code, language,
+             evalResult.status || 'FAILED', pointsEarned]
+          ),
+        ]);
+
+        return pointsEarned;
+      })
+    );
+    totalScore += batchScores.reduce((s, p) => s + p, 0);
+  }
+
+  await unansweredPromise;
   return totalScore;
 }
 
