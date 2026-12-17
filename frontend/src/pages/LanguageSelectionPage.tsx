@@ -2,6 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { loader } from '@monaco-editor/react';
 import { contestApi } from '../services/api';
+import CollegeBrand from '../components/CollegeBrand';
 
 const LANGUAGES = [
   { id: 'C', label: 'C', description: 'GCC Compiler' },
@@ -74,14 +75,9 @@ export default function LanguageSelectionPage() {
       <header style={{
         background: 'var(--color-bg)',
         borderBottom: '1px solid var(--color-border)',
-        padding: 'var(--space-4) var(--space-8)',
+        padding: 'var(--space-3) var(--space-8)',
       }}>
-        <div style={{ fontSize: 'var(--font-size-xs)', fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--color-text-muted)' }}>
-          Hindusthan Institute of Technology
-        </div>
-        <div style={{ fontSize: 'var(--font-size-xs)', color: 'var(--color-text-light)' }}>
-          Debugging Contest
-        </div>
+        <CollegeBrand variant="header" />
       </header>
 
       <main style={{

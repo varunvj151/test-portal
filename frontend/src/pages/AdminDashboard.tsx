@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { adminApi, authApi } from '../services/api';
+import CollegeBrand from '../components/CollegeBrand';
 
 type AdminView = 'dashboard' | 'contestants' | 'attempts' | 'leaderboard' | 'violations' | 'results';
 
@@ -22,13 +23,84 @@ export default function AdminDashboard() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
-  const NAV_ITEMS: { id: AdminView; label: string }[] = [
-    { id: 'dashboard', label: 'Dashboard' },
-    { id: 'contestants', label: 'Contestants' },
-    { id: 'attempts', label: 'Attempts' },
-    { id: 'leaderboard', label: 'Leaderboard' },
-    { id: 'violations', label: 'Violations' },
-    { id: 'results', label: 'Results' },
+  const NAV_ITEMS: { id: AdminView; label: string; subtitle: string; icon: React.ReactNode }[] = [
+    {
+      id: 'dashboard',
+      label: 'Dashboard',
+      subtitle: 'Overview of contest activity and participation',
+      icon: (
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <rect x="3" y="3" width="7" height="7" rx="1" />
+          <rect x="14" y="3" width="7" height="7" rx="1" />
+          <rect x="14" y="14" width="7" height="7" rx="1" />
+          <rect x="3" y="14" width="7" height="7" rx="1" />
+        </svg>
+      ),
+    },
+    {
+      id: 'contestants',
+      label: 'Contestants',
+      subtitle: 'Manage registered students, passwords, and reattempt access',
+      icon: (
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M17 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+          <circle cx="9" cy="7" r="4" />
+          <path d="M23 21v-2a4 4 0 0 0-3-3.87" />
+          <path d="M16 3.13a4 4 0 0 1 0 7.75" />
+        </svg>
+      ),
+    },
+    {
+      id: 'attempts',
+      label: 'Attempts',
+      subtitle: 'Monitor active sessions, scores, and reset attempts',
+      icon: (
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <circle cx="12" cy="12" r="10" />
+          <polyline points="12 6 12 12 16 14" />
+        </svg>
+      ),
+    },
+    {
+      id: 'leaderboard',
+      label: 'Leaderboard',
+      subtitle: 'Live ranking by score, violations, and completion time',
+      icon: (
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M6 9H4.5a2.5 2.5 0 0 1 0-5H6" />
+          <path d="M18 9h1.5a2.5 2.5 0 0 0 0-5H18" />
+          <path d="M4 22h16" />
+          <path d="M10 14.66V17c0 .55-.47.98-.97 1.21C7.85 18.75 7 20.24 7 22" />
+          <path d="M14 14.66V17c0 .55.47.98.97 1.21C16.15 18.75 17 20.24 17 22" />
+          <path d="M18 2H6v7a6 6 0 0 0 12 0V2Z" />
+        </svg>
+      ),
+    },
+    {
+      id: 'violations',
+      label: 'Violations',
+      subtitle: 'Security audit log of tab switches, fullscreen exits, and tampering',
+      icon: (
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" />
+          <line x1="12" y1="8" x2="12" y2="12" />
+          <line x1="12" y1="16" x2="12.01" y2="16" />
+        </svg>
+      ),
+    },
+    {
+      id: 'results',
+      label: 'Results',
+      subtitle: 'Question-by-question scores and evaluation outcomes',
+      icon: (
+        <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+          <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z" />
+          <polyline points="14 2 14 8 20 8" />
+          <line x1="16" y1="13" x2="8" y2="13" />
+          <line x1="16" y1="17" x2="8" y2="17" />
+        </svg>
+      ),
+    },
   ];
 
   useEffect(() => {
@@ -94,9 +166,9 @@ export default function AdminDashboard() {
       {/* Sidebar */}
       <div className="admin-sidebar">
         <div className="admin-sidebar__logo">
-          <h2>Contest Admin</h2>
-          <p>Debugging Contest</p>
+          <CollegeBrand variant="sidebar" />
         </div>
+        <div className="admin-sidebar__section-label">Management</div>
         <div className="admin-sidebar__nav">
           {NAV_ITEMS.map(item => (
             <div
@@ -108,12 +180,18 @@ export default function AdminDashboard() {
               onKeyDown={e => e.key === 'Enter' && setView(item.id)}
               id={`nav-${item.id}`}
             >
-              {item.label}
+              {item.icon}
+              <span>{item.label}</span>
             </div>
           ))}
         </div>
         <div className="admin-sidebar__footer">
-          <button className="btn btn-secondary btn-sm btn-full" onClick={handleLogout}>
+          <button className="admin-signout-btn" onClick={handleLogout}>
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" />
+              <polyline points="16 17 21 12 16 7" />
+              <line x1="21" y1="12" x2="9" y2="12" />
+            </svg>
             Sign Out
           </button>
         </div>
@@ -121,19 +199,24 @@ export default function AdminDashboard() {
 
       {/* Main */}
       <div className="admin-main">
-        <div className="admin-content">
-          <div className="admin-header">
+        <div className="admin-header">
+          <div>
             <h1 className="admin-title">
               {NAV_ITEMS.find(n => n.id === view)?.label}
             </h1>
-            <button
-              className="btn btn-secondary btn-sm"
-              onClick={() => loadView(view)}
-              disabled={loading}
-            >
-              Refresh
-            </button>
+            <p className="admin-subtitle">
+              {NAV_ITEMS.find(n => n.id === view)?.subtitle}
+            </p>
           </div>
+          <button
+            className="btn btn-secondary btn-sm"
+            onClick={() => loadView(view)}
+            disabled={loading}
+          >
+            {loading ? 'Refreshing...' : '↻ Refresh'}
+          </button>
+        </div>
+        <div className="admin-content">
           <div className="admin-body">
             {renderContent()}
           </div>
@@ -150,19 +233,19 @@ export default function AdminDashboard() {
 function DashboardView({ data }: { data: any }) {
   const stats = data.stats || {};
   const items = [
-    { label: 'Total Contestants', value: stats.total_contestants || 0 },
-    { label: 'Not Started', value: stats.not_started || 0 },
-    { label: 'In Progress', value: stats.in_progress || 0 },
-    { label: 'Submitted', value: stats.submitted || 0 },
-    { label: 'Auto Submitted', value: stats.auto_submitted || 0 },
-    { label: 'Never Started', value: stats.never_started || 0 },
+    { label: 'Total Contestants', value: stats.total_contestants || 0, tone: '' },
+    { label: 'Not Started', value: stats.not_started || 0, tone: 'stat-card--neutral' },
+    { label: 'In Progress', value: stats.in_progress || 0, tone: 'stat-card--warning' },
+    { label: 'Submitted', value: stats.submitted || 0, tone: 'stat-card--success' },
+    { label: 'Auto Submitted', value: stats.auto_submitted || 0, tone: 'stat-card--danger' },
+    { label: 'Never Started', value: stats.never_started || 0, tone: 'stat-card--muted' },
   ];
 
   return (
     <div className="admin-scrollable-content">
       <div className="stats-grid">
         {items.map(item => (
-          <div key={item.label} className="stat-card">
+          <div key={item.label} className={`stat-card ${item.tone}`}>
             <div className="stat-card__value">{item.value}</div>
             <div className="stat-card__label">{item.label}</div>
           </div>

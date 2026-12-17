@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { authApi } from '../services/api';
+import CollegeBrand from '../components/CollegeBrand';
 
 export default function AdminLoginPage() {
   const navigate = useNavigate();
@@ -26,13 +27,15 @@ export default function AdminLoginPage() {
 
   return (
     <div className="page-center" style={{ background: 'var(--color-bg-subtle)' }}>
-      <div style={{ width: '100%', maxWidth: '380px' }}>
-        <div className="text-center mb-8">
-          <h1 style={{ fontSize: 'var(--font-size-sm)', fontWeight: 700, letterSpacing: '0.06em', textTransform: 'uppercase', color: 'var(--color-text-muted)', marginBottom: 'var(--space-4)' }}>
-            Hindusthan Institute of Technology
-          </h1>
+      <div style={{ width: '100%', maxWidth: '400px' }}>
+        <div className="text-center mb-6">
+          <CollegeBrand variant="hero" />
+          <div style={{
+            margin: 'var(--space-5) 0 var(--space-3)',
+            borderTop: '1px solid var(--color-border)',
+          }} />
           <h2 style={{ fontSize: 'var(--font-size-2xl)', fontWeight: 700 }}>Admin Portal</h2>
-          <p className="text-muted text-sm mt-2">Debugging Contest Administration</p>
+          <p className="text-muted text-sm mt-1">Debugging Contest Administration</p>
         </div>
 
         <div className="card">

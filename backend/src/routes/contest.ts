@@ -1,4 +1,5 @@
 import { Router, Response } from 'express';
+import crypto from 'crypto';
 import { query } from '../database/connection';
 import { requireContestant, AuthRequest } from '../middleware/auth';
 import { evaluateAttempt, isAttemptExpired, autoSubmitAttempt } from '../services/contestService';
@@ -185,10 +186,10 @@ router.post('/language', requireContestant, async (req: AuthRequest, res: Respon
       [contest.id, language]
     );
 
-    // Fisher-Yates shuffle questions for this contestant
+    // Fisher-Yates shuffle all questions (Easy, Medium, Hard) for this contestant
     const shuffled = [...questions];
     for (let i = shuffled.length - 1; i > 0; i--) {
-      const j = Math.floor(Math.random() * (i + 1));
+      const j = crypto.randomInt(0, i + 1);
       [shuffled[i], shuffled[j]] = [shuffled[j], shuffled[i]];
     }
 

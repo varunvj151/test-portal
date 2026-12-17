@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import Editor from '@monaco-editor/react';
 import { marked } from 'marked';
 import { contestApi, questionApi, answerApi, securityApi } from '../services/api';
+import CollegeBrand from '../components/CollegeBrand';
 import {
   secureAddEventListener,
   getRealHidden,
@@ -1022,7 +1023,7 @@ export default function ContestPage() {
     <div style={{ userSelect: 'none' }}>
       {/* ---- TOP BAR ---- */}
       <div className="topbar">
-        <span className="topbar__title">Debugging Contest</span>
+        <CollegeBrand variant="compact" />
         <div className="topbar__center">
           {attempt?.expires_at && (
             <Timer

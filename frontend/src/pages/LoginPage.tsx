@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { authApi, contestApi } from '../services/api';
+import CollegeBrand from '../components/CollegeBrand';
 
 export default function LoginPage() {
   const navigate = useNavigate();
@@ -39,28 +40,12 @@ export default function LoginPage() {
 
   return (
     <div className="page-center" style={{ background: 'var(--color-bg-subtle)' }}>
-      <div style={{ width: '100%', maxWidth: '420px' }}>
+      <div style={{ width: '100%', maxWidth: '440px' }}>
         {/* Institution Header */}
-        <div className="text-center mb-8">
-          <h1 style={{
-            fontSize: 'var(--font-size-sm)',
-            fontWeight: 700,
-            letterSpacing: '0.08em',
-            textTransform: 'uppercase',
-            color: 'var(--color-text)',
-            marginBottom: 'var(--space-1)',
-          }}>
-            Hindusthan Institute of Technology
-          </h1>
-          <p style={{
-            fontSize: 'var(--font-size-xs)',
-            color: 'var(--color-text-muted)',
-            letterSpacing: '0.01em',
-          }}>
-            Department of Artificial Intelligence and Data Science
-          </p>
+        <div className="text-center mb-6">
+          <CollegeBrand variant="hero" />
           <div style={{
-            margin: 'var(--space-6) 0 var(--space-2)',
+            margin: 'var(--space-5) 0 var(--space-3)',
             borderTop: '1px solid var(--color-border)',
           }} />
           <h2 style={{
@@ -68,11 +53,12 @@ export default function LoginPage() {
             fontWeight: 700,
             letterSpacing: '0.04em',
             textTransform: 'uppercase',
+            color: 'var(--color-text)',
           }}>
             Debugging Contest
           </h2>
-          <p style={{ fontSize: 'var(--font-size-sm)', color: 'var(--color-text-muted)', marginTop: 'var(--space-2)' }}>
-            Sign in to continue
+          <p style={{ fontSize: 'var(--font-size-sm)', color: 'var(--color-text-muted)', marginTop: 'var(--space-1)' }}>
+            Sign in with your registration number to continue
           </p>
         </div>
 
